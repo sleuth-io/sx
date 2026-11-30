@@ -14,6 +14,53 @@ type MarkdownSection struct {
 
 var headingRegex = regexp.MustCompile(`^(#{2,6})\s+(.+)$`)
 
+// fenceTracker follows CommonMark fenced code blocks line by line so that a
+// "## " line inside a ``` or ~~~ block is not mistaken for a heading.
+type fenceTracker struct {
+	char byte // fence character of the open block, 0 when outside a block
+	size int  // length of the opening fence
+}
+
+// inCode reports whether line is part of a fenced code block (an opening
+// fence, its contents, or its closing fence), updating the tracker's state.
+func (f *fenceTracker) inCode(line string) bool {
+	char, size, rest, ok := parseFence(line)
+	if f.char == 0 {
+		// A backtick fence's info string may not contain backticks.
+		if ok && (char == '~' || !strings.ContainsRune(rest, '`')) {
+			f.char, f.size = char, size
+			return true
+		}
+		return false
+	}
+	// A closing fence uses the same character, is at least as long as the
+	// opening one, and has nothing but whitespace after it.
+	if ok && char == f.char && size >= f.size && strings.TrimSpace(rest) == "" {
+		f.char, f.size = 0, 0
+	}
+	return true
+}
+
+// parseFence reports whether line starts with a code fence: up to three
+// spaces of indentation, then three or more backticks or tildes.
+func parseFence(line string) (char byte, size int, rest string, ok bool) {
+	trimmed := strings.TrimLeft(line, " ")
+	if len(line)-len(trimmed) > 3 || len(trimmed) < 3 {
+		return 0, 0, "", false
+	}
+	char = trimmed[0]
+	if char != '`' && char != '~' {
+		return 0, 0, "", false
+	}
+	for size < len(trimmed) && trimmed[size] == char {
+		size++
+	}
+	if size < 3 {
+		return 0, 0, "", false
+	}
+	return char, size, trimmed[size:], true
+}
+
 // ParseMarkdownSections extracts ## sections from markdown content.
 // Returns empty slice for empty content or content without ## headings.
 // Sub-headings (###, ####, etc.) are included in their parent section's content.
@@ -26,8 +73,18 @@ func ParseMarkdownSections(content string) []MarkdownSection {
 	lines := strings.Split(content, "\n")
 	var currentSection *MarkdownSection
 	var currentContent strings.Builder
+	var fence fenceTracker
 
 	for i, line := range lines {
+		if fence.inCode(line) {
+			if currentSection != nil {
+				currentContent.WriteString(line)
+				if i < len(lines)-1 {
+					currentContent.WriteString("\n")
+				}
+			}
+			continue
+		}
 		if match := headingRegex.FindStringSubmatch(line); match != nil {
 			level := len(match[1])
 			heading := strings.TrimSpace(match[2])
@@ -79,8 +136,15 @@ func RemoveMarkdownSections(content string, headingsToRemove []string) string {
 	lines := strings.Split(content, "\n")
 	var result []string
 	var skipUntilNextH2 bool
+	var fence fenceTracker
 
 	for _, line := range lines {
+		if fence.inCode(line) {
+			if !skipUntilNextH2 {
+				result = append(result, line)
+			}
+			continue
+		}
 		if match := headingRegex.FindStringSubmatch(line); match != nil {
 			level := len(match[1])
 			heading := strings.TrimSpace(match[2])

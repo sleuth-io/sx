@@ -84,6 +84,38 @@ Content here.`,
 Content here.`,
 			expected: []MarkdownSection{},
 		},
+		{
+			name:    "heading-like lines inside a fenced code block",
+			content: "## PR Template\n\nUse this body:\n\n```markdown\n## Summary\n\n## Test plan\n```\n\n## Style\n\nBe brief.",
+			expected: []MarkdownSection{
+				{Heading: "PR Template", Content: "Use this body:\n\n```markdown\n## Summary\n\n## Test plan\n```", Level: 2},
+				{Heading: "Style", Content: "Be brief.", Level: 2},
+			},
+		},
+		{
+			name:    "tilde fence and a longer fence holding a shorter one",
+			content: "## A\n\n~~~\n## not a heading\n~~~\n\n## B\n\n````\n```\n## still code\n```\n````\n\n## C\n\nc",
+			expected: []MarkdownSection{
+				{Heading: "A", Content: "~~~\n## not a heading\n~~~", Level: 2},
+				{Heading: "B", Content: "````\n```\n## still code\n```\n````", Level: 2},
+				{Heading: "C", Content: "c", Level: 2},
+			},
+		},
+		{
+			name:    "unclosed fence runs to the end",
+			content: "## A\n\n```\n## inside\n",
+			expected: []MarkdownSection{
+				{Heading: "A", Content: "```\n## inside", Level: 2},
+			},
+		},
+		{
+			name:    "inline triple backticks are not a fence",
+			content: "## A\n\n```code``` here\n\n## B\n\nb",
+			expected: []MarkdownSection{
+				{Heading: "A", Content: "```code``` here", Level: 2},
+				{Heading: "B", Content: "b", Level: 2},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -208,6 +240,18 @@ Content.
 
 Content.
 `,
+		},
+		{
+			name:     "remove a section whose code block has heading-like lines",
+			content:  "# Title\n\n## PR Template\n\n```markdown\n## Summary\n\n## Test plan\n```\n\n## Keep\n\nKept.\n",
+			remove:   []string{"PR Template"},
+			expected: "# Title\n\n## Keep\n\nKept.\n",
+		},
+		{
+			name:     "heading-like line in a kept code block is not removed",
+			content:  "## Keep\n\n~~~\n## Drop\nstill code\n~~~\n\n## Drop\n\nGone.\n",
+			remove:   []string{"Drop"},
+			expected: "## Keep\n\n~~~\n## Drop\nstill code\n~~~\n",
 		},
 	}
 
