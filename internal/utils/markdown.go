@@ -14,31 +14,40 @@ type MarkdownSection struct {
 
 var headingRegex = regexp.MustCompile(`^(#{2,6})\s+(.+)$`)
 
-// fenceTracker follows CommonMark fenced code blocks line by line so that a
-// "## " line inside a ``` or ~~~ block is not mistaken for a heading.
-type fenceTracker struct {
-	char byte // fence character of the open block, 0 when outside a block
-	size int  // length of the opening fence
-}
-
-// inCode reports whether line is part of a fenced code block (an opening
-// fence, its contents, or its closing fence), updating the tracker's state.
-func (f *fenceTracker) inCode(line string) bool {
-	char, size, rest, ok := parseFence(line)
-	if f.char == 0 {
+// codeLines marks which lines belong to a fenced code block (``` or ~~~),
+// so a "## " line inside one is not mistaken for a heading.
+//
+// It follows CommonMark with one deliberate difference: an opening fence that
+// is never closed is treated as plain text rather than running to the end of
+// the file. Otherwise one forgotten closing fence would swallow every later
+// section, and removing that section would wipe the rest of the file.
+func codeLines(lines []string) []bool {
+	inCode := make([]bool, len(lines))
+	for i := 0; i < len(lines); i++ {
+		char, size, rest, ok := parseFence(lines[i])
 		// A backtick fence's info string may not contain backticks.
-		if ok && (char == '~' || !strings.ContainsRune(rest, '`')) {
-			f.char, f.size = char, size
-			return true
+		if !ok || (char == '`' && strings.ContainsRune(rest, '`')) {
+			continue
 		}
-		return false
+		closing := -1
+		for j := i + 1; j < len(lines); j++ {
+			// A closing fence uses the same character, is at least as long as
+			// the opening one, and has nothing but whitespace after it.
+			c, n, r, isFence := parseFence(lines[j])
+			if isFence && c == char && n >= size && strings.TrimSpace(r) == "" {
+				closing = j
+				break
+			}
+		}
+		if closing < 0 {
+			continue // unclosed: plain text
+		}
+		for k := i; k <= closing; k++ {
+			inCode[k] = true
+		}
+		i = closing
 	}
-	// A closing fence uses the same character, is at least as long as the
-	// opening one, and has nothing but whitespace after it.
-	if ok && char == f.char && size >= f.size && strings.TrimSpace(rest) == "" {
-		f.char, f.size = 0, 0
-	}
-	return true
+	return inCode
 }
 
 // parseFence reports whether line starts with a code fence: up to three
@@ -73,10 +82,10 @@ func ParseMarkdownSections(content string) []MarkdownSection {
 	lines := strings.Split(content, "\n")
 	var currentSection *MarkdownSection
 	var currentContent strings.Builder
-	var fence fenceTracker
+	inCode := codeLines(lines)
 
 	for i, line := range lines {
-		if fence.inCode(line) {
+		if inCode[i] {
 			if currentSection != nil {
 				currentContent.WriteString(line)
 				if i < len(lines)-1 {
@@ -136,10 +145,10 @@ func RemoveMarkdownSections(content string, headingsToRemove []string) string {
 	lines := strings.Split(content, "\n")
 	var result []string
 	var skipUntilNextH2 bool
-	var fence fenceTracker
+	inCode := codeLines(lines)
 
-	for _, line := range lines {
-		if fence.inCode(line) {
+	for i, line := range lines {
+		if inCode[i] {
 			if !skipUntilNextH2 {
 				result = append(result, line)
 			}

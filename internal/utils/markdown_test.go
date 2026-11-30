@@ -102,10 +102,29 @@ Content here.`,
 			},
 		},
 		{
-			name:    "unclosed fence runs to the end",
-			content: "## A\n\n```\n## inside\n",
+			name:    "unclosed fence is plain text so later headings still split",
+			content: "## A\n\nRun:\n```bash\nmake build\n\n## B\n\nb\n\n## C\n\nc\n",
 			expected: []MarkdownSection{
-				{Heading: "A", Content: "```\n## inside", Level: 2},
+				{Heading: "A", Content: "Run:\n```bash\nmake build", Level: 2},
+				{Heading: "B", Content: "b", Level: 2},
+				{Heading: "C", Content: "c", Level: 2},
+			},
+		},
+		{
+			name:    "fence indented three spaces counts, four does not",
+			content: "## A\n\nx\n   ```\n## in code\n   ```\n\n## B\n\n    ```\n\n## C\n\n    ```",
+			expected: []MarkdownSection{
+				{Heading: "A", Content: "x\n   ```\n## in code\n   ```", Level: 2},
+				{Heading: "B", Content: "```", Level: 2},
+				{Heading: "C", Content: "```", Level: 2},
+			},
+		},
+		{
+			name:    "fence with trailing text does not close the block",
+			content: "## A\n\n```\n```x\n## in code\n```\n\n## B\n\nb",
+			expected: []MarkdownSection{
+				{Heading: "A", Content: "```\n```x\n## in code\n```", Level: 2},
+				{Heading: "B", Content: "b", Level: 2},
 			},
 		},
 		{
@@ -246,6 +265,12 @@ Content.
 			content:  "# Title\n\n## PR Template\n\n```markdown\n## Summary\n\n## Test plan\n```\n\n## Keep\n\nKept.\n",
 			remove:   []string{"PR Template"},
 			expected: "# Title\n\n## Keep\n\nKept.\n",
+		},
+		{
+			name:     "unclosed fence in a removed section keeps later sections",
+			content:  "## A\n\nRun:\n```bash\nmake build\n\n## B\n\nb\n\n## C\n\nc\n",
+			remove:   []string{"A"},
+			expected: "## B\n\nb\n\n## C\n\nc\n",
 		},
 		{
 			name:     "heading-like line in a kept code block is not removed",
