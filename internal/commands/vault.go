@@ -662,7 +662,7 @@ func printVaultShowJSON(out *outputHelper, details *vaultpkg.AssetDetails, insta
 }
 
 func newVaultRemoveCommand() *cobra.Command {
-	var yes bool
+	var yes, noInstall bool
 	var versionFlag string
 	var deleteFlag bool
 
@@ -676,21 +676,23 @@ Examples:
   sx vault remove my-skill              # Remove from lock file only
   sx vault remove my-skill --delete     # Remove and permanently delete from vault
   sx vault remove my-skill -v 1.0.0     # Remove specific version
-  sx vault remove my-skill --yes        # Skip confirmation prompts`,
+  sx vault remove my-skill --yes        # Skip prompts and run install
+  sx vault remove my-skill -y --no-install  # Skip prompts, don't install`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runVaultRemove(cmd, args[0], versionFlag, yes, deleteFlag)
+			return runVaultRemove(cmd, args[0], versionFlag, yes, deleteFlag, noInstall)
 		},
 	}
 
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompts and automatically run install")
 	cmd.Flags().StringVarP(&versionFlag, "version", "v", "", "Version to remove (defaults to all versions)")
 	cmd.Flags().BoolVar(&deleteFlag, "delete", false, "Also permanently delete asset files from the vault")
+	cmd.Flags().BoolVar(&noInstall, "no-install", false, "Skip running install after removing")
 
 	return cmd
 }
 
-func runVaultRemove(cmd *cobra.Command, assetName, versionFlag string, yes, deleteFlag bool) error {
+func runVaultRemove(cmd *cobra.Command, assetName, versionFlag string, yes, deleteFlag, noInstall bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -778,27 +780,9 @@ func runVaultRemove(cmd *cobra.Command, assetName, versionFlag string, yes, dele
 		status.Done(fmt.Sprintf("%s %s@%s", doneLabel, assetName, assetVersion))
 	}
 
-	// Prompt to run install
-	shouldInstall := yes
-	if !yes {
-		out.println()
-		confirmed, err := components.ConfirmWithIO("Run install now to apply changes to clients?", true, cmd.InOrStdin(), cmd.OutOrStdout())
-		if err != nil {
-			return nil
-		}
-		shouldInstall = confirmed
-	}
-
-	if shouldInstall {
-		out.println()
-		if err := runFollowUpInstall(cmd, out, "asset removed", yes); err != nil {
-			return err
-		}
-	} else {
-		out.println("Run 'sx install' when ready to apply changes to clients.")
-	}
-
-	return nil
+	return followUpInstallAfterChange(cmd, out, "asset removed", yes, noInstall,
+		"Run install now to apply changes to clients?",
+		"Run 'sx install' when ready to apply changes to clients.")
 }
 
 func formatVersions(versions []string) string {
@@ -809,7 +793,7 @@ func formatVersions(versions []string) string {
 }
 
 func newVaultRenameCommand() *cobra.Command {
-	var yes bool
+	var yes, noInstall bool
 
 	cmd := &cobra.Command{
 		Use:   "rename <old-name> <new-name>",
@@ -819,19 +803,21 @@ preserved under the new name.
 
 Examples:
   sx vault rename old-skill new-skill        # Rename an asset
-  sx vault rename old-skill new-skill --yes  # Skip confirmation`,
+  sx vault rename old-skill new-skill --yes  # Skip prompts and run install
+  sx vault rename old-skill new-skill -y --no-install  # Don't install`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runVaultRename(cmd, args[0], args[1], yes)
+			return runVaultRename(cmd, args[0], args[1], yes, noInstall)
 		},
 	}
 
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompts")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompts and automatically run install")
+	cmd.Flags().BoolVar(&noInstall, "no-install", false, "Skip running install after renaming")
 
 	return cmd
 }
 
-func runVaultRename(cmd *cobra.Command, oldName, newName string, yes bool) error {
+func runVaultRename(cmd *cobra.Command, oldName, newName string, yes, noInstall bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -885,25 +871,7 @@ func runVaultRename(cmd *cobra.Command, oldName, newName string, yes bool) error
 	}
 	status.Done(fmt.Sprintf("Renamed %s to %s", oldName, newName))
 
-	// Prompt to run install
-	shouldInstall := yes
-	if !yes {
-		out.println()
-		confirmed, err := components.ConfirmWithIO("Run install now to apply changes to clients?", true, cmd.InOrStdin(), cmd.OutOrStdout())
-		if err != nil {
-			return nil
-		}
-		shouldInstall = confirmed
-	}
-
-	if shouldInstall {
-		out.println()
-		if err := runFollowUpInstall(cmd, out, "asset renamed", yes); err != nil {
-			return err
-		}
-	} else {
-		out.println("Run 'sx install' when ready to apply changes to clients.")
-	}
-
-	return nil
+	return followUpInstallAfterChange(cmd, out, "asset renamed", yes, noInstall,
+		"Run install now to apply changes to clients?",
+		"Run 'sx install' when ready to apply changes to clients.")
 }

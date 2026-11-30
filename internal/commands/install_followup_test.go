@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,5 +120,59 @@ func TestRunFollowUpInstallInteractivePrintsAndSucceeds(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "Install failed: some assets failed to install") {
 		t.Errorf("expected the failure to be printed, got %q", stderr.String())
+	}
+}
+
+// A machine with no AI coding clients has nothing to install into, so a
+// --yes follow-up install there must not fail the command.
+func TestRunFollowUpInstallNoClientsIsNotAFailure(t *testing.T) {
+	orig := followUpInstallFn
+	t.Cleanup(func() { followUpInstallFn = orig })
+	followUpInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
+		return fmt.Errorf("detect: %w", errNoClientsDetected)
+	}
+
+	cmd := &cobra.Command{}
+	var stdout bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&bytes.Buffer{})
+
+	if err := runFollowUpInstall(cmd, newOutputHelper(cmd), "asset removed", true); err != nil {
+		t.Fatalf("no clients should not fail a --yes follow-up install: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "nothing to install") {
+		t.Errorf("expected a note that there is nothing to install, got %q", stdout.String())
+	}
+}
+
+func TestNoInstallSkipsFollowUpInstall(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  func() *cobra.Command
+		args []string
+	}{
+		{"vault remove", NewVaultCommand, []string{"remove", "skip-skill", "--yes", "--no-install"}},
+		{"vault rename", NewVaultCommand, []string{"rename", "skip-skill", "renamed-skill", "--yes", "--no-install"}},
+		{"remove", NewRemoveCommand, []string{"skip-skill", "--yes", "--no-install"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupVaultWithSkill(t, "skip-skill")
+			calls := failFollowUpInstall(t)
+
+			cmd := tt.cmd()
+			cmd.SetArgs(tt.args)
+			var stdout bytes.Buffer
+			cmd.SetOut(&stdout)
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("--no-install should skip the install and succeed: %v", err)
+			}
+			if *calls != 0 {
+				t.Errorf("expected no install with --no-install, got %d", *calls)
+			}
+			if !strings.Contains(stdout.String(), "Run 'sx install' when ready") {
+				t.Errorf("expected a hint to run install later, got %q", stdout.String())
+			}
+		})
 	}
 }
