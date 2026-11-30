@@ -331,7 +331,11 @@ func addFromZipSource(ctx context.Context, cmd *cobra.Command, out *outputHelper
 	// Handle install: auto-run if --yes, prompt if interactive, skip if --no-install
 	if opts.Yes && !opts.NoInstall {
 		out.println()
-		if err := runFollowUpInstall(cmd, out, "asset added", true); err != nil {
+		done := "asset added"
+		if contentsIdentical {
+			done = "asset scope updated"
+		}
+		if err := runFollowUpInstall(cmd, out, done, true); err != nil {
 			return err
 		}
 	} else if !opts.NoInstall && !opts.isNonInteractive() {

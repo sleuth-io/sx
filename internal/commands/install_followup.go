@@ -14,23 +14,16 @@ import (
 // broken vault.
 var followUpInstallFn = runInstall
 
-// runFollowUpInstall runs install after a vault change has already succeeded.
-//
-// With failOnError (the --yes paths), an install failure is returned so the
-// process exits non-zero and a script or CI job can tell the change did not
-// reach clients (issue 243). The vault change itself is kept; `done` names it
-// in the error, e.g. "asset added". Without failOnError (a person answered an
-// interactive prompt) the failure is printed and the command still succeeds.
-//
-// A machine with no AI coding clients (a CI box that only manages the vault)
-// has nothing to install into, so that is never a failure.
+// runFollowUpInstall runs install after a vault change. With failOnError
+// (--yes) a failure is returned, naming the change in `done`; otherwise it is
+// printed. Having no clients to install into is never a failure.
 func runFollowUpInstall(cmd *cobra.Command, out *outputHelper, done string, failOnError bool) error {
 	err := followUpInstallFn(cmd, nil, false, "", false, "", "", false, false)
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, errNoClientsDetected) {
-		out.println("No AI coding clients on this machine; nothing to install.")
+		out.println("Nothing to install on this machine; the vault change succeeded.")
 		return nil
 	}
 	if failOnError {

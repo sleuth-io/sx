@@ -9,6 +9,10 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/sleuth-io/sx/v2/internal/clients"
+	"github.com/sleuth-io/sx/v2/internal/config"
+	"github.com/sleuth-io/sx/v2/internal/ui/components"
 )
 
 // failFollowUpInstall makes every follow-up install fail for the rest of the
@@ -140,7 +144,7 @@ func TestRunFollowUpInstallNoClientsIsNotAFailure(t *testing.T) {
 	if err := runFollowUpInstall(cmd, newOutputHelper(cmd), "asset removed", true); err != nil {
 		t.Fatalf("no clients should not fail a --yes follow-up install: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "nothing to install") {
+	if !strings.Contains(stdout.String(), "Nothing to install on this machine") {
 		t.Errorf("expected a note that there is nothing to install, got %q", stdout.String())
 	}
 }
@@ -174,5 +178,99 @@ func TestNoInstallSkipsFollowUpInstall(t *testing.T) {
 				t.Errorf("expected a hint to run install later, got %q", stdout.String())
 			}
 		})
+	}
+}
+
+func writeSourceSkill(t *testing.T, env *TestEnv, name string) string {
+	t.Helper()
+	sourceDir := env.MkdirAll(filepath.Join(env.TempDir, "source-"+name))
+	env.WriteFile(filepath.Join(sourceDir, "metadata.toml"), `[asset]
+name = "`+name+`"
+type = "skill"
+description = "A test skill"
+
+[skill]
+prompt-file = "SKILL.md"
+`)
+	env.WriteFile(filepath.Join(sourceDir, "SKILL.md"), "You are a test skill")
+	return sourceDir
+}
+
+// Issue 243: `sx add --yes` printed "Install failed" and still exited 0, so a
+// script could not tell that the asset it just added does not install.
+func TestAddYesReturnsErrorWhenInstallFails(t *testing.T) {
+	env := NewTestEnv(t)
+	vaultDir := env.SetupPathVault()
+	sourceDir := writeSourceSkill(t, env, "exit-skill")
+	failFollowUpInstall(t)
+
+	addCmd := NewAddCommand()
+	addCmd.SetArgs([]string{sourceDir, "--yes"})
+	addCmd.SetOut(&bytes.Buffer{})
+	assertFollowUpInstallError(t, addCmd.Execute(), "asset added")
+	// The add itself happened; only the install failed.
+	env.AssertFileExists(filepath.Join(vaultDir, "assets", "exit-skill", "metadata.toml"))
+}
+
+func TestAddYesSucceedsWhenInstallSucceeds(t *testing.T) {
+	env := NewTestEnv(t)
+	env.SetupPathVault()
+	sourceDir := writeSourceSkill(t, env, "ok-skill")
+
+	orig := followUpInstallFn
+	t.Cleanup(func() { followUpInstallFn = orig })
+	calls := 0
+	followUpInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
+		calls++
+		return nil
+	}
+
+	addCmd := NewAddCommand()
+	addCmd.SetArgs([]string{sourceDir, "--yes"})
+	addCmd.SetOut(&bytes.Buffer{})
+	if err := addCmd.Execute(); err != nil {
+		t.Fatalf("add should succeed when the install succeeds: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("expected one install after add, got %d", calls)
+	}
+}
+
+// Re-adding identical content only updates scope, so the error says so.
+func TestAddYesIdenticalContentNamesScopeUpdate(t *testing.T) {
+	env := NewTestEnv(t)
+	env.SetupPathVault()
+	sourceDir := writeSourceSkill(t, env, "same-skill")
+
+	first := NewAddCommand()
+	first.SetArgs([]string{sourceDir, "--yes", "--no-install"})
+	first.SetOut(&bytes.Buffer{})
+	if err := first.Execute(); err != nil {
+		t.Fatalf("first add failed: %v", err)
+	}
+
+	failFollowUpInstall(t)
+	second := NewAddCommand()
+	second.SetArgs([]string{sourceDir, "--yes"})
+	second.SetOut(&bytes.Buffer{})
+	assertFollowUpInstallError(t, second.Execute(), "asset scope updated")
+}
+
+// Clients detected but all disabled in config also leave nothing to install.
+func TestDetectTargetClientsAllDisabledIsNoClients(t *testing.T) {
+	registry := clients.Global()
+	detected := registry.DetectInstalled()
+	if len(detected) == 0 {
+		t.Skip("no AI clients detected on this machine")
+	}
+	var disabled []string
+	for _, c := range detected {
+		disabled = append(disabled, c.ID())
+	}
+	cfg := &config.Config{ForceDisabledClients: disabled}
+
+	_, err := detectTargetClients(cfg, components.NewStatus(&bytes.Buffer{}))
+	if !errors.Is(err, errNoClientsDetected) {
+		t.Fatalf("expected errNoClientsDetected when every client is disabled, got %v", err)
 	}
 }

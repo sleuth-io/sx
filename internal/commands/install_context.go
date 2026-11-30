@@ -96,8 +96,8 @@ func buildScopeFromGitContext(gitCtx *gitutil.GitContext) *scope.Scope {
 	}
 }
 
-// errNoClientsDetected means no AI coding client is installed on this machine,
-// so there is nothing to install assets into.
+// errNoClientsDetected means no AI coding client is installed or enabled on
+// this machine, so there is nothing to install assets into.
 var errNoClientsDetected = errors.New("no AI coding clients detected")
 
 // detectTargetClients finds and filters clients based on config.
@@ -115,8 +115,8 @@ func detectTargetClients(cfg *config.Config, status *components.Status) ([]clien
 	if len(targetClients) == 0 {
 		if len(detectedClients) > 0 {
 			status.Fail("No enabled AI coding clients available")
-			return nil, fmt.Errorf("no enabled AI coding clients available (detected: %d, disabled in config: %v)",
-				len(detectedClients), cfg.ForceDisabledClients)
+			return nil, fmt.Errorf("%w: no enabled AI coding clients available (detected: %d, disabled in config: %v)",
+				errNoClientsDetected, len(detectedClients), cfg.ForceDisabledClients)
 		}
 		status.Fail("No AI coding clients detected")
 		return nil, errNoClientsDetected
