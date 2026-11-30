@@ -25,9 +25,9 @@ prompt-file = "SKILL.md"
 `)
 	env.WriteFile(filepath.Join(sourceDir, "SKILL.md"), "You are a test skill")
 
-	orig := addInstallFn
-	t.Cleanup(func() { addInstallFn = orig })
-	addInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
+	orig := followUpInstallFn
+	t.Cleanup(func() { followUpInstallFn = orig })
+	followUpInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
 		return errors.New("no assets downloaded successfully")
 	}
 
@@ -58,10 +58,10 @@ prompt-file = "SKILL.md"
 `)
 	env.WriteFile(filepath.Join(sourceDir, "SKILL.md"), "You are a test skill")
 
-	orig := addInstallFn
-	t.Cleanup(func() { addInstallFn = orig })
+	orig := followUpInstallFn
+	t.Cleanup(func() { followUpInstallFn = orig })
 	calls := 0
-	addInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
+	followUpInstallFn = func(*cobra.Command, []string, bool, string, bool, string, string, bool, bool) error {
 		calls++
 		return nil
 	}

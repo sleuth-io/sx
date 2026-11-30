@@ -791,8 +791,8 @@ func runVaultRemove(cmd *cobra.Command, assetName, versionFlag string, yes, dele
 
 	if shouldInstall {
 		out.println()
-		if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-			out.printfErr("Install failed: %v\n", err)
+		if err := runFollowUpInstall(cmd, out, "asset removed", yes); err != nil {
+			return err
 		}
 	} else {
 		out.println("Run 'sx install' when ready to apply changes to clients.")
@@ -898,8 +898,8 @@ func runVaultRename(cmd *cobra.Command, oldName, newName string, yes bool) error
 
 	if shouldInstall {
 		out.println()
-		if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-			out.printfErr("Install failed: %v\n", err)
+		if err := runFollowUpInstall(cmd, out, "asset renamed", yes); err != nil {
+			return err
 		}
 	} else {
 		out.println("Run 'sx install' when ready to apply changes to clients.")

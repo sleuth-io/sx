@@ -131,8 +131,8 @@ func runRemove(cmd *cobra.Command, assetName, versionFlag string, yes bool) erro
 
 	if shouldInstall {
 		out.println()
-		if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-			out.printfErr("Install failed: %v\n", err)
+		if err := runFollowUpInstall(cmd, out, "asset removed", yes); err != nil {
+			return err
 		}
 	} else {
 		out.println("Run 'sx install' when ready to remove the asset from clients.")
