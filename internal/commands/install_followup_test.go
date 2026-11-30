@@ -9,10 +9,6 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-
-	"github.com/sleuth-io/sx/v2/internal/clients"
-	"github.com/sleuth-io/sx/v2/internal/config"
-	"github.com/sleuth-io/sx/v2/internal/ui/components"
 )
 
 // failFollowUpInstall makes every follow-up install fail for the rest of the
@@ -256,21 +252,20 @@ func TestAddYesIdenticalContentNamesScopeUpdate(t *testing.T) {
 	assertFollowUpInstallError(t, second.Execute(), "asset scope updated")
 }
 
-// Clients detected but all disabled in config also leave nothing to install.
-func TestDetectTargetClientsAllDisabledIsNoClients(t *testing.T) {
-	registry := clients.Global()
-	detected := registry.DetectInstalled()
-	if len(detected) == 0 {
-		t.Skip("no AI clients detected on this machine")
+// Clients detected but all disabled in config also leave nothing to install,
+// and the error still reads as the specific case.
+func TestNoTargetClientsError(t *testing.T) {
+	none := noTargetClientsError(0, nil)
+	if !errors.Is(none, errNoClientsDetected) || none.Error() != "no AI coding clients detected" {
+		t.Errorf("no detected clients: got %v", none)
 	}
-	var disabled []string
-	for _, c := range detected {
-		disabled = append(disabled, c.ID())
-	}
-	cfg := &config.Config{ForceDisabledClients: disabled}
 
-	_, err := detectTargetClients(cfg, components.NewStatus(&bytes.Buffer{}))
-	if !errors.Is(err, errNoClientsDetected) {
-		t.Fatalf("expected errNoClientsDetected when every client is disabled, got %v", err)
+	allDisabled := noTargetClientsError(2, []string{"claude-code", "cursor"})
+	if !errors.Is(allDisabled, errNoClientsDetected) {
+		t.Errorf("all-disabled error should match errNoClientsDetected, got %v", allDisabled)
+	}
+	want := "no enabled AI coding clients available (detected: 2, disabled in config: [claude-code cursor])"
+	if allDisabled.Error() != want {
+		t.Errorf("all-disabled message = %q, want %q", allDisabled.Error(), want)
 	}
 }
