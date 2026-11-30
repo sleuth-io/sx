@@ -15,7 +15,7 @@ import (
 
 // NewRemoveCommand creates the remove command (deprecated: use 'sx vault remove')
 func NewRemoveCommand() *cobra.Command {
-	var yes bool
+	var yes, noInstall bool
 	var versionFlag string
 
 	cmd := &cobra.Command{
@@ -32,18 +32,19 @@ Examples:
   sx remove my-skill --yes        # Remove and run install without prompts`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRemove(cmd, args[0], versionFlag, yes)
+			return runRemove(cmd, args[0], versionFlag, yes, noInstall)
 		},
 	}
 
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip prompts and automatically run install")
+	cmd.Flags().BoolVar(&noInstall, "no-install", false, "Skip running install after removing")
 	cmd.Flags().StringVarP(&versionFlag, "version", "v", "", "Version to remove (defaults to highest version in lock file)")
 
 	return cmd
 }
 
 // runRemove executes the remove command
-func runRemove(cmd *cobra.Command, assetName, versionFlag string, yes bool) error {
+func runRemove(cmd *cobra.Command, assetName, versionFlag string, yes, noInstall bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -118,25 +119,7 @@ func runRemove(cmd *cobra.Command, assetName, versionFlag string, yes bool) erro
 		status.Done(fmt.Sprintf("Removed %s@%s", assetName, assetVersion))
 	}
 
-	// Prompt to run install (or auto-run if --yes)
-	shouldInstall := yes
-	if !yes {
-		out.println()
-		confirmed, err := components.ConfirmWithIO("Run install now to remove the asset from clients?", true, cmd.InOrStdin(), cmd.OutOrStdout())
-		if err != nil {
-			return nil
-		}
-		shouldInstall = confirmed
-	}
-
-	if shouldInstall {
-		out.println()
-		if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-			out.printfErr("Install failed: %v\n", err)
-		}
-	} else {
-		out.println("Run 'sx install' when ready to remove the asset from clients.")
-	}
-
-	return nil
+	return followUpInstallAfterChange(cmd, out, "asset removed", yes, noInstall,
+		"Run install now to remove the asset from clients?",
+		"Run 'sx install' when ready to remove the asset from clients.")
 }

@@ -176,9 +176,7 @@ func handleAssetRemoval(ctx context.Context, cmd *cobra.Command, out *outputHelp
 
 		if confirmed {
 			out.println()
-			if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-				out.printfErr("Install failed: %v\n", err)
-			}
+			_ = runFollowUpInstall(cmd, out, "asset removed", false)
 		} else {
 			out.println("Run 'sx install' when ready to clean up.")
 		}

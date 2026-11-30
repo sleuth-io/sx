@@ -116,8 +116,8 @@ func addRemoteMCP(ctx context.Context, cmd *cobra.Command, out *outputHelper, st
 	// Handle install: auto-run if --yes, prompt if interactive, skip if --no-install
 	if opts.Yes && !opts.NoInstall {
 		out.println()
-		if err := runInstall(cmd, nil, false, "", false, "", "", false, false); err != nil {
-			out.printfErr("Install failed: %v\n", err)
+		if err := runFollowUpInstall(cmd, out, "asset added", true); err != nil {
+			return err
 		}
 	} else if !opts.NoInstall && !opts.isNonInteractive() {
 		promptRunInstall(cmd, ctx, out)

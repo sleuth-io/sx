@@ -122,6 +122,14 @@ Publish it like any asset:
 sx add ./my-extension --yes
 ```
 
+`--yes` also runs `sx install` afterwards and exits non-zero if that install
+fails (the extension is still published). For a publish-only step in CI, add
+`--no-install`:
+
+```bash
+sx add ./my-extension --yes --no-install
+```
+
 It appears in the app under Settings → Extensions (never in the skills
 list), disabled. Enabling shows its permission list for consent. Team
 scoping works like any asset: share it with a team and only they see it.

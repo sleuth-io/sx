@@ -96,6 +96,32 @@ func buildScopeFromGitContext(gitCtx *gitutil.GitContext) *scope.Scope {
 	}
 }
 
+// errNoClientsDetected means no AI coding client is installed or enabled on
+// this machine, so there is nothing to install assets into.
+var errNoClientsDetected = errors.New("no AI coding clients detected")
+
+// noEnabledClientsError is returned when clients were detected but every one
+// is disabled in config. It matches errNoClientsDetected via errors.Is but
+// prints only its own message.
+type noEnabledClientsError struct {
+	detected int
+	disabled []string
+}
+
+func (e *noEnabledClientsError) Error() string {
+	return fmt.Sprintf("no enabled AI coding clients available (detected: %d, disabled in config: %v)", e.detected, e.disabled)
+}
+
+func (e *noEnabledClientsError) Is(target error) bool { return target == errNoClientsDetected }
+
+// noTargetClientsError is the error for having no client to install into.
+func noTargetClientsError(detected int, disabled []string) error {
+	if detected > 0 {
+		return &noEnabledClientsError{detected: detected, disabled: disabled}
+	}
+	return errNoClientsDetected
+}
+
 // detectTargetClients finds and filters clients based on config.
 // It includes both detected clients and force-enabled clients (even if not detected).
 func detectTargetClients(cfg *config.Config, status *components.Status) ([]clients.Client, error) {
@@ -109,13 +135,13 @@ func detectTargetClients(cfg *config.Config, status *components.Status) ([]clien
 	targetClients = addForceEnabledClients(cfg, registry, targetClients)
 
 	if len(targetClients) == 0 {
+		err := noTargetClientsError(len(detectedClients), cfg.ForceDisabledClients)
 		if len(detectedClients) > 0 {
 			status.Fail("No enabled AI coding clients available")
-			return nil, fmt.Errorf("no enabled AI coding clients available (detected: %d, disabled in config: %v)",
-				len(detectedClients), cfg.ForceDisabledClients)
+		} else {
+			status.Fail("No AI coding clients detected")
 		}
-		status.Fail("No AI coding clients detected")
-		return nil, errors.New("no AI coding clients detected")
+		return nil, err
 	}
 
 	return targetClients, nil
