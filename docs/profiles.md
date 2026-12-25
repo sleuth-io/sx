@@ -136,6 +136,10 @@ When an override is provided, its order is preserved. Otherwise sx
 bubbles the default profile to the front of the active set so it wins
 conflicts.
 
+With `--profile` or `SX_PROFILE`, install cleans up removed assets only
+for the selected profiles. Assets tracked without a profile belong to
+the default profile. A plain install still reconciles the active set.
+
 ## Conflict resolution between active profiles
 
 When two active profiles publish an asset with the same name:
