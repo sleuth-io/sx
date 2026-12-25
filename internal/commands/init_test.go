@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -296,5 +297,40 @@ func TestInitNewProfilePreservesSharedConfig(t *testing.T) {
 	}
 	if top.Type != "sleuth" || top.AuthToken != "tok-123" {
 		t.Errorf("top-level mirror = %+v, want the local profile's sleuth/tok-123", top)
+	}
+}
+
+func TestInitClientsReconcilesForcedOverrides(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SX_CONFIG_DIR", home)
+	t.Setenv("SX_PROFILE", "newprof")
+	if err := os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{
+  "profiles": {"local": {"type":"path","repositoryUrl":"file:///vault"}},
+  "defaultProfile":"local",
+  "forceEnabledClients":["opencode","claude-code"]
+}`
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(seed), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := &cobra.Command{}
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	if err := runInitNonInteractive(cmd, t.Context(), "path", "", "", filepath.Join(home, "vault"), []string{"claude-code"}); err != nil {
+		t.Fatal(err)
+	}
+	mpc, err := config.LoadMultiProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mpc.ForceEnabledClients; len(got) != 1 || got[0] != "claude-code" {
+		t.Errorf("forceEnabledClients = %v, want [claude-code]", got)
+	}
+	if !slices.Contains(mpc.ForceDisabledClients, "opencode") || slices.Contains(mpc.ForceDisabledClients, "claude-code") {
+		t.Errorf("expected only unselected clients disabled, got %v", mpc.ForceDisabledClients)
 	}
 }
