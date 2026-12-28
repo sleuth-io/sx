@@ -25,6 +25,7 @@ import ExtensionsSection from "./ExtensionsSection";
 import MarketplaceSection from "./MarketplaceSection";
 import Modal from "./Modal";
 import RepoPicker, { CreateRepoCard, suggestRepoName } from "./RepoPicker";
+import { isWeb } from "../web";
 
 const TYPE_LABELS: Record<string, string> = {
   git: "Team git repository",
@@ -301,7 +302,10 @@ export default function SettingsModal({
               ["extensions", "Extensions"],
               ["ai", "AI provider"],
             ] as const
-          ).map(([key, label]) => (
+          )
+            // AI providers and keys belong to the user's own machine.
+            .filter(([key]) => !(isWeb && key === "ai"))
+            .map(([key, label]) => (
             <button
               key={key}
               data-settings-tab={key}
@@ -573,6 +577,8 @@ export default function SettingsModal({
             </div>
             {addKind === null ? (
               <div className="flex gap-2">
+                {!isWeb && (
+                  <>
                 <AddChoice
                   label="Local folder"
                   hint="Just on this computer"
@@ -588,6 +594,8 @@ export default function SettingsModal({
                   hint="Shared with a team"
                   onClick={() => startAdd("git")}
                 />
+                  </>
+                )}
                 <AddChoice
                   label="skills.new"
                   hint="Sign in to your org"

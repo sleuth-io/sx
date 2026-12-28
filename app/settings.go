@@ -190,7 +190,9 @@ func (a *App) StartSleuthLogin(serverURL string) (SleuthLoginStart, error) {
 	}
 	// A failed (or refused, e.g. non-http scheme) open is fine: the
 	// returned URI + code let the frontend show manual instructions.
-	browserOpened := config.OpenBrowser(browserURL) == nil
+	// In web mode the browser is on the user's machine; the frontend opens
+	// the page itself.
+	browserOpened := a.web == nil && config.OpenBrowser(browserURL) == nil
 	return SleuthLoginStart{
 		VerificationURI: resp.VerificationURI,
 		UserCode:        resp.UserCode,
@@ -580,6 +582,9 @@ func (a *App) RemoveLibrary(name string, deleteSource bool) (VaultInfo, error) {
 	}
 	cfg := profile.ToConfig(nil, nil)
 
+	if deleteSource && a.web != nil {
+		return VaultInfo{}, errors.New("a library's source can't be deleted from the web app")
+	}
 	if deleteSource {
 		switch cfg.Type {
 		case config.RepositoryTypePath:

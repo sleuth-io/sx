@@ -59,6 +59,10 @@ type App struct {
 	// (goEvent). Tests wait on it so a still-running writer can't race
 	// the temp vault's cleanup — a long-standing CI flake.
 	eventWrites sync.WaitGroup
+
+	// web is set when the App is served over HTTP (sx-app serve) instead
+	// of the Wails bridge; nil on the desktop.
+	web *webServer
 }
 
 // goEvent runs a fire-and-forget vault event write on its own goroutine,
@@ -90,6 +94,10 @@ func (a *App) OpenSettings() {
 // emitMenuEvent forwards a native menu action to the frontend, which owns
 // the corresponding view state. Safe before startup (no-op).
 func (a *App) emitMenuEvent(event string) {
+	if a.web != nil {
+		a.web.emit(event)
+		return
+	}
 	if a.ctx != nil {
 		wailsruntime.EventsEmit(a.ctx, event)
 	}

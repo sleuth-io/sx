@@ -58,6 +58,7 @@ import Dashboard from "../components/Dashboard";
 import PluginMount from "../components/PluginMount";
 import { bootExtensions, syncVaultExtensions } from "../plugins/boot";
 import { useSlot } from "../plugins/registry";
+import { isWeb } from "../web";
 import { emitEvent } from "../plugins/events";
 import { setPluginUIHandlers } from "../plugins/sxapi";
 import type {
@@ -1697,6 +1698,7 @@ export default function Library({
 
               {/* The library-level `sx install`: deliver everything scoped
                   to this machine into the AI tools, clean up what's stale. */}
+              {!isWeb && (
               <button
                 onClick={() => void syncAITools()}
                 disabled={syncing}
@@ -1720,6 +1722,7 @@ export default function Library({
                   {syncing ? "Syncing…" : "Sync"}
                 </span>
               </button>
+              )}
 
               <div className="relative h-full" ref={newMenuRef}>
                 <button
