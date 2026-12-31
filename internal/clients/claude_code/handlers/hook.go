@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/sleuth-io/sx/v2/internal/asset"
 	"github.com/sleuth-io/sx/v2/internal/handlers/dirasset"
@@ -195,18 +198,7 @@ func (h *HookHandler) updateSettings(targetBase string) error {
 		eventHooks = []any{}
 	}
 
-	var filtered []any
-	for _, hk := range eventHooks {
-		hookMap, ok := hk.(map[string]any)
-		if !ok {
-			continue
-		}
-		assetID, ok := hookMap["_artifact"].(string)
-		if !ok || assetID != h.metadata.Asset.Name {
-			filtered = append(filtered, hk)
-		}
-	}
-
+	filtered := filterHookGroups(eventHooks, h.metadata.Asset.Name, hookConfig)
 	filtered = append(filtered, hookConfig)
 	hooks[hookEvent] = filtered
 
@@ -220,6 +212,62 @@ func (h *HookHandler) updateSettings(targetBase string) error {
 	}
 
 	return nil
+}
+
+// Settings editors can strip _artifact. Only reclaim an exact copy in the same event.
+func filterHookGroups(groups []any, name string, expected map[string]any) []any {
+	if expected == nil {
+		// Command-only assets have no installed metadata. A tagged sibling can
+		// still identify the copies left by previous installs.
+		for _, raw := range groups {
+			group, _ := raw.(map[string]any)
+			if group["_artifact"] == name && group["hooks"] != nil {
+				expected = group
+				break
+			}
+		}
+	}
+
+	var untagged []byte
+	if expected != nil {
+		copyGroup := maps.Clone(expected)
+		delete(copyGroup, "_artifact")
+		// Compare the JSON representation: timeouts decode as float64.
+		untagged, _ = json.Marshal(copyGroup)
+	}
+	return slices.DeleteFunc(groups, func(raw any) bool {
+		group, ok := raw.(map[string]any)
+		if !ok {
+			return false
+		}
+		if id, tagged := group["_artifact"]; tagged {
+			return id == name
+		}
+		data, err := json.Marshal(group)
+		return err == nil && bytes.Equal(data, untagged)
+	})
+}
+
+// UninstallAssets passes only the asset name and type to the handler.
+func (h *HookHandler) installedHookGroup(targetBase string) (string, map[string]any) {
+	if h.metadata.Hook == nil {
+		dir := filepath.Join(targetBase, h.GetInstallPath())
+		meta, err := metadata.ParseFile(filepath.Join(dir, "metadata.toml"))
+		if err != nil || meta.Asset.Name != h.metadata.Asset.Name || meta.Hook == nil {
+			return "", nil
+		}
+		h = NewHookHandler(meta)
+		for _, arg := range meta.Hook.Args {
+			if filepath.IsLocal(arg) && utils.FileExists(filepath.Join(dir, arg)) {
+				h.zipFiles = append(h.zipFiles, arg)
+			}
+		}
+	}
+	event, ok := h.mapEventToClaudeCode()
+	if !ok {
+		return "", nil
+	}
+	return event, h.buildHookConfig(targetBase)
 }
 
 // removeFromSettings removes the hook from settings.json
@@ -245,24 +293,18 @@ func (h *HookHandler) removeFromSettings(targetBase string) error {
 		return nil
 	}
 
+	installedEvent, installedGroup := h.installedHookGroup(targetBase)
 	for eventName, eventHooksRaw := range hooks {
 		eventHooks, ok := eventHooksRaw.([]any)
 		if !ok {
 			continue
 		}
 
-		var filtered []any
-		for _, hk := range eventHooks {
-			hookMap, ok := hk.(map[string]any)
-			if !ok {
-				continue
-			}
-			assetID, ok := hookMap["_artifact"].(string)
-			if !ok || assetID != h.metadata.Asset.Name {
-				filtered = append(filtered, hk)
-			}
+		var expected map[string]any
+		if eventName == installedEvent {
+			expected = installedGroup
 		}
-
+		filtered := filterHookGroups(eventHooks, h.metadata.Asset.Name, expected)
 		if len(filtered) == 0 {
 			delete(hooks, eventName)
 		} else {

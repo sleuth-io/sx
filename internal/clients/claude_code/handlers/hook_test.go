@@ -507,3 +507,64 @@ func TestHookHandler_BuildConfig_MergesClaudeCodeOverrides(t *testing.T) {
 		t.Error("event should not appear in matcher group config")
 	}
 }
+
+func TestHookHandler_LostArtifact(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	meta := &metadata.Metadata{
+		Asset: metadata.Asset{Name: "check", Version: "1.0.0", Type: asset.TypeHook},
+		Hook:  &metadata.HookConfig{Event: "session-start", ScriptFile: "hook.sh", Timeout: 30},
+	}
+	data, err := metadata.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := createTestZip(t, map[string]string{"metadata.toml": string(data), "hook.sh": "#!/bin/sh\n"})
+	install := func() {
+		t.Helper()
+		if err := NewHookHandler(meta).Install(t.Context(), archive, base); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install()
+	path := filepath.Join(base, "settings.json")
+	settings := readJSON(t, path)
+	hooks := settings["hooks"].(map[string]any)
+	group := hooks["SessionStart"].([]any)[0].(map[string]any)
+	delete(group, "_artifact")
+	keep := []any{
+		map[string]any{"_artifact": "other", "hooks": group["hooks"]},
+		map[string]any{"matcher": "resume", "hooks": group["hooks"]},
+		map[string]any{"hooks": group["hooks"], "custom": true},
+	}
+	hooks["SessionStart"] = append([]any{group, group}, keep...)
+	hooks["Stop"] = []any{group}
+	write := func() {
+		t.Helper()
+		data, err := json.Marshal(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	install()
+	got := readJSON(t, path)["hooks"].(map[string]any)["SessionStart"].([]any)
+	if len(got) != len(keep)+1 || got[len(keep)].(map[string]any)["_artifact"] != "check" {
+		t.Errorf("expected only one managed copy after reinstall, got %v", got)
+	}
+
+	// Lose the tag again. UninstallAssets only supplies the asset identity.
+	write()
+	if err := NewHookHandler(&metadata.Metadata{Asset: meta.Asset}).Remove(t.Context(), base); err != nil {
+		t.Fatal(err)
+	}
+	hooks["SessionStart"] = keep
+	want, _ := json.Marshal(settings)
+	actual, _ := json.Marshal(readJSON(t, path))
+	if string(actual) != string(want) {
+		t.Errorf("after uninstall got %s, want %s", actual, want)
+	}
+}
