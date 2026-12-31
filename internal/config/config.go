@@ -169,6 +169,13 @@ func SaveToProfile(cfg *Config, profileName string) error {
 	}
 	if cfg.ForceDisabledClients != nil {
 		mpc.ForceDisabledClients = cfg.ForceDisabledClients
+		// An explicit init selection only supplies the disabled list.
+		// Keep existing overrides for clients that are still selected.
+		if cfg.ForceEnabledClients == nil {
+			mpc.ForceEnabledClients = slices.DeleteFunc(mpc.ForceEnabledClients, func(id string) bool {
+				return slices.Contains(cfg.ForceDisabledClients, id)
+			})
+		}
 	}
 
 	// If this is the first profile, make it the default
