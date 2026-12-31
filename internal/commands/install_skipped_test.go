@@ -44,14 +44,14 @@ func TestCleanupRemovedAssetsSparesSkipped(t *testing.T) {
 
 	// Skipped: the tracker entry must survive.
 	tr := newTracker()
-	cleanupRemovedAssets(context.Background(), tr, nil, map[string]bool{"bad": true}, nil, currentScope, nil, styledOut)
+	cleanupRemovedAssets(context.Background(), tr, &config.MultiProfileConfig{}, nil, map[string]bool{"bad": true}, nil, currentScope, nil, styledOut)
 	if len(tr.Assets) != 1 {
 		t.Fatalf("skipped asset was cleaned up: tracker = %+v", tr.Assets)
 	}
 
 	// Not skipped (genuinely absent from the lock): cleaned up.
 	tr = newTracker()
-	cleanupRemovedAssets(context.Background(), tr, nil, nil, nil, currentScope, nil, styledOut)
+	cleanupRemovedAssets(context.Background(), tr, &config.MultiProfileConfig{}, nil, nil, nil, currentScope, nil, styledOut)
 	if len(tr.Assets) != 0 {
 		t.Fatalf("absent asset was not cleaned up: tracker = %+v", tr.Assets)
 	}
@@ -202,5 +202,20 @@ func TestForEachSkippedLockAssetSuppressesSuperseded(t *testing.T) {
 	names := skippedAssetNames([]profileLockFile{pl})
 	if !names["foo"] || !names["gone"] {
 		t.Fatalf("cleanup protection must cover both, got %v", names)
+	}
+}
+
+func TestCleanupRemovedAssetsProfileOverride(t *testing.T) {
+	t.Setenv("SX_PROFILE", "work,personal")
+	tr := &assets.Tracker{Version: assets.TrackerFormatVersion}
+	for _, profile := range []string{"", "other", "work", "personal"} {
+		tr.UpsertAsset(assets.InstalledAsset{Name: "skill-" + profile, Type: "skill", Profile: profile})
+	}
+	mpc := &config.MultiProfileConfig{DefaultProfile: "other"}
+	out := ui.NewOutput(&bytes.Buffer{}, &bytes.Buffer{})
+	cleanupRemovedAssets(t.Context(), tr, mpc, nil, nil, nil, &scope.Scope{}, nil, out)
+	got := profileByName(tr.Assets)
+	if _, legacy := got["skill-"]; !legacy || len(got) != 2 || got["skill-other"] != "other" {
+		t.Fatalf("expected only legacy and other-profile installs to survive: %v", got)
 	}
 }

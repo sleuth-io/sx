@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -430,7 +431,7 @@ func runInstall(cmd *cobra.Command, args []string, hookMode bool, hookClientID s
 	if hadHardFetchFailure(profileLocks) {
 		styledOut.Warning("Skipping removed-asset cleanup because one or more profiles failed to fetch.")
 	} else {
-		cleanupRemovedAssets(ctx, tracker, sortedAssets, skippedAssetNames(profileLocks), env.GitContext, env.CurrentScope, env.Clients, styledOut)
+		cleanupRemovedAssets(ctx, tracker, mpc, sortedAssets, skippedAssetNames(profileLocks), env.GitContext, env.CurrentScope, env.Clients, styledOut)
 	}
 
 	// Early exit if nothing to install
@@ -524,7 +525,7 @@ func assetKeyForInstall(asset *lockfile.Asset, currentScope *scope.Scope) assets
 }
 
 // cleanupRemovedAssets removes assets that are no longer in the lock file from all clients
-func cleanupRemovedAssets(ctx context.Context, tracker *assets.Tracker, sortedAssets []*lockfile.Asset, skippedNames map[string]bool, gitContext *gitutil.GitContext, currentScope *scope.Scope, targetClients []clients.Client, styledOut *ui.Output) {
+func cleanupRemovedAssets(ctx context.Context, tracker *assets.Tracker, mpc *config.MultiProfileConfig, sortedAssets []*lockfile.Asset, skippedNames map[string]bool, gitContext *gitutil.GitContext, currentScope *scope.Scope, targetClients []clients.Client, styledOut *ui.Output) {
 	// Find assets in tracker for this scope that are no longer in lock file
 	key := assets.NewAssetKey("", currentScope.Type, currentScope.RepoURL, currentScope.RepoPath)
 	currentInScope := tracker.FindByScope(key.Repository, key.Path)
@@ -546,8 +547,24 @@ func cleanupRemovedAssets(ctx context.Context, tracker *assets.Tracker, sortedAs
 		lockFileNames[name] = true
 	}
 
+	// A temporary profile selection cannot tell us what disappeared from
+	// the other vaults. A normal install still reconciles the persisted set.
+	var selected []string
+	if config.GetActiveProfileOverride() != "" || os.Getenv("SX_PROFILE") != "" {
+		selected = config.GetActiveProfileNames(mpc)
+	}
+
 	var removedAssets []assets.InstalledAsset
 	for _, installed := range allRelevantAssets {
+		if selected != nil {
+			owner := installed.Profile
+			if owner == "" {
+				owner = mpc.DefaultProfile
+			}
+			if !slices.Contains(selected, owner) {
+				continue
+			}
+		}
 		if !lockFileNames[installed.Name] {
 			removedAssets = append(removedAssets, installed)
 		}

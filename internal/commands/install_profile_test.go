@@ -161,3 +161,30 @@ func mustNotContain(t *testing.T, s, sub string) {
 	}
 	t.Errorf("expected output to NOT contain %q, got:\n%s", sub, s)
 }
+
+func TestInstallProfileOverridePreservesOtherProfiles(t *testing.T) {
+	env := NewTestEnv(t)
+	setupTwoProfiles(t, env)
+	env.Chdir(env.MkdirAll(filepath.Join(env.TempDir, "work")))
+	t.Cleanup(func() { config.SetActiveProfile("") })
+	install := func(profiles string) {
+		t.Helper()
+		config.SetActiveProfile(profiles)
+		cmd := NewInstallCommand()
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install("default,gh")
+	install("default")
+	tracker, err := assets.LoadTracker()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := profileByName(tracker.Assets)
+	if got["default-skill"] != "default" || got["gh-skill"] != "gh" {
+		t.Fatalf("lost a profile's installs: %v", got)
+	}
+}
