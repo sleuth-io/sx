@@ -20,6 +20,7 @@ import RepoPicker, {
   CreateRepoCard,
   suggestRepoName,
 } from "../components/RepoPicker";
+import { isWeb } from "../web";
 
 type Choice = "solo" | "folder" | "team" | "sleuth";
 type Audience = "technical" | "simple";
@@ -245,7 +246,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
             </div>
           )}
 
-          {audience !== null && needsEmail && (
+          {audience !== null && needsEmail && !isWeb && (
             <label className="mb-4 block">
               <span className="mb-1 block text-xs font-medium text-ink-soft">
                 Your email
@@ -265,6 +266,9 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           )}
 
           <div className={audience === null ? "hidden" : "space-y-3"}>
+            {/* Libraries on this machine (folder, git) are desktop-only. */}
+            {!isWeb && (
+              <>
             <button
               onClick={() => {
                 setChoice("solo");
@@ -424,6 +428,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
                 </div>
               )}
             </div>
+              </>
+            )}
 
             <div
               className={`rounded-xl border bg-surface p-4 transition ${

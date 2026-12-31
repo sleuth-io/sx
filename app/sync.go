@@ -20,6 +20,10 @@ var syncMu sync.Mutex
 // command in-process so the app and the terminal can never disagree about
 // what "installed" means.
 func (a *App) SyncAITools() (string, error) {
+	if a.web != nil {
+		// The AI tools live on each person's own machine, not this server.
+		return "Saved — run `sx install` on your machine to update your AI tools", nil
+	}
 	syncMu.Lock()
 	defer syncMu.Unlock()
 

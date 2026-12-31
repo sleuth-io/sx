@@ -41,6 +41,7 @@ import {
   recordConsent,
 } from "../plugins/policy";
 import type { PluginManifest } from "../plugins/api";
+import { isWeb } from "../web";
 
 /**
  * The Extensions section in Settings. Toggling persists INTENT (a load
@@ -301,7 +302,7 @@ export default function ExtensionsSection() {
                 : `Update all (${updates.length})`}
             </button>
           )}
-          {supported && (
+          {supported && !isWeb && (
             <button
               onClick={() => void addFromFolder()}
               disabled={busy === "add"}
